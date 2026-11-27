@@ -78,8 +78,11 @@ builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
     {
         policy.SetIsOriginAllowed(origin =>
-                  Uri.TryCreate(origin, UriKind.Absolute, out var u) &&
-                  (u.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)))
+                  Uri.TryCreate(origin?.Trim().TrimEnd('/'), UriKind.Absolute, out var u) &&
+                  (u.Host.Equals("ec.hugonef.id.vn", StringComparison.OrdinalIgnoreCase) ||
+                   u.Host.EndsWith(".hugonef.id.vn", StringComparison.OrdinalIgnoreCase) ||
+                   u.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                   u.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)))
               .AllowAnyMethod().AllowAnyHeader().AllowCredentials();
     });
 });

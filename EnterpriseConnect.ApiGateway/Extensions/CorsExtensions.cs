@@ -6,7 +6,10 @@ public static class CorsExtensions
 
     public static IServiceCollection AddGatewayCors(this IServiceCollection services, IConfiguration configuration)
     {
-        var configuredOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+        var configuredOrigins = (configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>())
+            .Select(o => o.Trim().TrimEnd('/'))
+            .Where(o => !string.IsNullOrEmpty(o))
+            .ToArray();
 
         services.AddCors(options =>
         {
@@ -14,17 +17,21 @@ public static class CorsExtensions
             {
                 policy.SetIsOriginAllowed(origin =>
                       {
-                          if (string.IsNullOrEmpty(origin)) return false;
-                          if (Uri.TryCreate(origin, UriKind.Absolute, out var uri))
+                          if (string.IsNullOrWhiteSpace(origin)) return false;
+                          var normalizedOrigin = origin.Trim().TrimEnd('/');
+
+                          if (Uri.TryCreate(normalizedOrigin, UriKind.Absolute, out var uri))
                           {
-                              // Tự động cho phép mọi client/Swagger chạy trên localhost hoặc 127.0.0.1 với bất kỳ cổng nào
-                              if (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                              // Cho phép domain production https://ec.hugonef.id.vn (và các subdomain *.hugonef.id.vn) + localhost/127.0.0.1
+                              if (uri.Host.Equals("ec.hugonef.id.vn", StringComparison.OrdinalIgnoreCase) ||
+                                  uri.Host.EndsWith(".hugonef.id.vn", StringComparison.OrdinalIgnoreCase) ||
+                                  uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
                                   uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase))
                               {
                                   return true;
                               }
                           }
-                          return configuredOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase);
+                          return configuredOrigins.Contains(normalizedOrigin, StringComparer.OrdinalIgnoreCase);
                       })
                       .AllowAnyHeader()
                       .AllowAnyMethod()

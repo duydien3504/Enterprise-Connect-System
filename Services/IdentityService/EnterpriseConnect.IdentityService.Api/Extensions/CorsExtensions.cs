@@ -13,9 +13,11 @@ public static class CorsExtensions
                 policy.SetIsOriginAllowed(origin =>
                       {
                           if (string.IsNullOrEmpty(origin)) return false;
-                          if (Uri.TryCreate(origin, UriKind.Absolute, out var uri))
+                          if (Uri.TryCreate(origin.Trim().TrimEnd('/'), UriKind.Absolute, out var uri))
                           {
-                              return uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                              return uri.Host.Equals("ec.hugonef.id.vn", StringComparison.OrdinalIgnoreCase) ||
+                                     uri.Host.EndsWith(".hugonef.id.vn", StringComparison.OrdinalIgnoreCase) ||
+                                     uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
                                      uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase);
                           }
                           return false;
