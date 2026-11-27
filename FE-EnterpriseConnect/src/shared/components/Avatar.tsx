@@ -2,12 +2,13 @@ import React from 'react';
 import { cn } from '@/shared/utils/cn';
 import { ENV } from '@/core/config/env';
 
-interface AvatarProps {
+export interface AvatarProps {
   name: string;
-  src?: string;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  src?: string | null;
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   status?: 'online' | 'offline' | 'busy' | 'away';
   className?: string;
+  isSelf?: boolean;
 }
 
 export const Avatar: React.FC<AvatarProps> = ({
@@ -16,6 +17,7 @@ export const Avatar: React.FC<AvatarProps> = ({
   size = 'md',
   status,
   className,
+  isSelf = false,
 }) => {
   const [prevSrc, setPrevSrc] = React.useState(src);
   const [hasError, setHasError] = React.useState(false);
@@ -31,6 +33,7 @@ export const Avatar: React.FC<AvatarProps> = ({
     md: 'w-9 h-9 text-sm',
     lg: 'w-11 h-11 text-base',
     xl: 'w-14 h-14 text-lg',
+    '2xl': 'w-24 h-24 text-2xl',
   };
 
   const statusSizeMap = {
@@ -39,6 +42,7 @@ export const Avatar: React.FC<AvatarProps> = ({
     md: 'w-2.5 h-2.5',
     lg: 'w-3 h-3',
     xl: 'w-3.5 h-3.5',
+    '2xl': 'w-4 h-4',
   };
 
   const statusColorMap = {
@@ -56,7 +60,7 @@ export const Avatar: React.FC<AvatarProps> = ({
       ? parts[0].slice(0, 2).toUpperCase()
       : (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 
-  const formatAvatarUrl = (url?: string): string | null => {
+  const formatAvatarUrl = (url?: string | null): string | null => {
     if (!url) return null;
     const trimmed = url.trim();
     if (trimmed === '' || trimmed === 'string' || trimmed.length <= 5) return null;
@@ -75,27 +79,30 @@ export const Avatar: React.FC<AvatarProps> = ({
     if (trimmed.startsWith('/')) {
       return `${ENV.API_BASE_URL}${trimmed}`;
     }
-    return trimmed;
+    return `${ENV.API_BASE_URL}/${trimmed}`;
   };
 
-  const cachedActiveAvatar = localStorage.getItem('ec_custom_avatar_active');
-  const formattedSrc = formatAvatarUrl(src) || formatAvatarUrl(cachedActiveAvatar || undefined);
+  const cachedActiveAvatar = isSelf ? localStorage.getItem('ec_custom_avatar_active') : null;
+  const formattedSrc = formatAvatarUrl(src) || (cachedActiveAvatar ? formatAvatarUrl(cachedActiveAvatar) : null);
   const isValidSrc = !!formattedSrc && !hasError;
 
+  const isCustomFill = Boolean(className && className.includes('w-') && className.includes('h-'));
+  const innerDimensionClass = isCustomFill ? 'w-full h-full' : sizeMap[size];
+
   return (
-    <div className={cn('relative inline-flex flex-shrink-0', className)}>
+    <div className={cn('relative inline-flex items-center justify-center flex-shrink-0', className)}>
       {isValidSrc ? (
         <img
           src={formattedSrc!}
-          alt=""
+          alt={name}
           onError={() => setHasError(true)}
-          className={cn('rounded-full object-cover border border-slate-700', sizeMap[size])}
+          className={cn('rounded-full object-cover border border-slate-700/60 shadow-sm', innerDimensionClass)}
         />
       ) : (
         <div
           className={cn(
             'flex items-center justify-center rounded-full bg-[#0052cc] font-bold text-white shadow-inner select-none',
-            sizeMap[size]
+            innerDimensionClass
           )}
         >
           {initials}

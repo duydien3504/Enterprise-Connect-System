@@ -66,7 +66,8 @@ public class EndCallCommandHandler : IRequestHandler<EndCallCommand, Result<Call
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             var dto = call.ToDto();
-            await _notificationService.NotifyCallEndedAsync(call.Id, call.EndReason, call.DurationSeconds);
+            var allParticipantUserIds = call.Participants.Select(p => p.UserId).Distinct().ToList();
+            await _notificationService.NotifyCallEndedAsync(call.Id, call.EndReason, call.DurationSeconds, allParticipantUserIds);
             return Result<CallSessionDto>.Success(dto);
         }
         else

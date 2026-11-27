@@ -56,6 +56,6 @@ public class EndCallCommandHandlerTests
         result.Data.DurationSeconds.Should().BeGreaterThan(290);
         result.Data.EndReason.Should().Be("Call completed normally");
 
-        _notificationServiceMock.Verify(n => n.NotifyCallEndedAsync(callId, "Call completed normally", It.IsAny<int>()), Times.Once);
+        _notificationServiceMock.Verify(n => n.NotifyCallEndedAsync(callId, "Call completed normally", It.IsAny<int>(), It.IsAny<IEnumerable<Guid>?>()), Times.Once);
     }
 }

@@ -96,6 +96,9 @@ export const EnterpriseChatModule: React.FC<EnterpriseChatModuleProps> = ({
         type: c.type,
         memberCount: c.memberCount,
         avatarUrl,
+        partnerId: c.partnerId,
+        partnerName: c.partnerName,
+        partnerAvatar: c.partnerAvatar || undefined,
         lastMessage: c.lastMessageAt ? 'Có tin nhắn mới' : 'Chưa có tin nhắn',
         lastMessageAt: c.lastMessageAt
           ? new Date(c.lastMessageAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -171,6 +174,7 @@ export const EnterpriseChatModule: React.FC<EnterpriseChatModuleProps> = ({
       >
         <ChatTimeline
           conversation={activeConversation}
+          members={activeMembers}
           messages={activeMessages}
           isLoadingMessages={isLoadingMessages}
           activeTypingName={activeTypingName}

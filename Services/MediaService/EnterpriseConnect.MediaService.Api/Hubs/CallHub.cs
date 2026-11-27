@@ -32,6 +32,24 @@ public class CallHub : Hub<ICallClient>
         }
     }
 
+    public override async Task OnConnectedAsync()
+    {
+        try
+        {
+            var userId = CurrentUserId;
+            if (userId != Guid.Empty)
+            {
+                await Groups.AddToGroupAsync(Context.ConnectionId, $"user_{userId}");
+            }
+        }
+        catch
+        {
+            // Non-fatal if auth claim resolution fails during probe
+        }
+
+        await base.OnConnectedAsync();
+    }
+
     public async Task JoinCallRoom(Guid callId)
     {
         await Groups.AddToGroupAsync(Context.ConnectionId, callId.ToString());
@@ -62,5 +80,6 @@ public class CallHub : Hub<ICallClient>
     public async Task SendSignaling(Guid targetUserId, string type, object payload)
     {
         await Clients.User(targetUserId.ToString()).ReceiveSignalingMessage(type, payload);
+        await Clients.Group($"user_{targetUserId}").ReceiveSignalingMessage(type, payload);
     }
 }

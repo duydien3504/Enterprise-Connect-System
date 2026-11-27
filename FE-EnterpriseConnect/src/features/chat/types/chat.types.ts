@@ -62,6 +62,9 @@ export interface Conversation {
   memberCount?: number;
   isPinned?: boolean;
   participants: UserParticipant[];
+  partnerId?: string;
+  partnerName?: string;
+  partnerAvatar?: string;
   pinnedMessage?: Message;
 }
 

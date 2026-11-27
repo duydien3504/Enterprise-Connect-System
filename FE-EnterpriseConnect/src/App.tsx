@@ -14,6 +14,7 @@ import {
   User,
 } from 'lucide-react';
 import { signalRManager, type ConnectionState } from '@/core/signalr/signalRManager';
+import { callSignalRManager } from '@/core/signalr/callSignalRManager';
 import { tokenStorage } from '@/core/storage/tokenStorage';
 import { authApi } from '@/features/auth/api/authApi';
 import { onSessionExpired } from '@/core/api/apiClient';
@@ -23,6 +24,10 @@ import { LoginModal } from '@/features/landing/components/LoginModal';
 import { EnterpriseChatModule } from '@/features/chat/components/EnterpriseChatModule';
 import { UserProfileView } from '@/features/profile/components/UserProfileView';
 import { ContactsModule } from '@/features/contacts/components/ContactsModule';
+import { CallsModule } from '@/features/calls/components/CallsModule';
+import { CallProvider } from '@/features/calls/context/CallContext';
+import { IncomingCallDialog } from '@/features/calls/components/IncomingCallDialog';
+import { FloatingCallModal } from '@/features/calls/components/FloatingCallModal';
 import type { SessionType, UserProfile } from '@/features/auth/types/auth.types';
 
 export const App: React.FC = () => {
@@ -47,6 +52,7 @@ export const App: React.FC = () => {
     // Initial silent refresh: Check for active session in Vault (Option A: 30 days vs Option B: session-only)
     if (tokenStorage.hasActiveSession()) {
       signalRManager.connectChat().catch(() => {});
+      callSignalRManager.connectCall().catch(() => {});
 
       authApi.silentRefresh().then((authenticated) => {
         if (authenticated) {
@@ -57,6 +63,7 @@ export const App: React.FC = () => {
           // Only log out if silentRefresh explicitly confirmed session revocation from server
           setIsLoggedIn(false);
           signalRManager.disconnectChat();
+          callSignalRManager.disconnectCall();
           setCurrentUser(null);
         }
       });
@@ -65,6 +72,7 @@ export const App: React.FC = () => {
     const unsubscribeExpired = onSessionExpired(() => {
       setIsLoggedIn(false);
       signalRManager.disconnectChat();
+      callSignalRManager.disconnectCall();
       setCurrentUser(null);
     });
 
@@ -73,12 +81,14 @@ export const App: React.FC = () => {
       if (event.type === 'LOGOUT') {
         setIsLoggedIn(false);
         signalRManager.disconnectChat();
+        callSignalRManager.disconnectCall();
         setCurrentUser(null);
       } else if (event.type === 'LOGIN' || event.type === 'REFRESH') {
         setIsLoggedIn(true);
         setCurrentUser(tokenStorage.getUser());
         setTimeToExpiry(tokenStorage.getTimeToExpiry());
         signalRManager.connectChat().catch(() => {});
+        callSignalRManager.connectCall().catch(() => {});
       }
     });
 
@@ -116,6 +126,7 @@ export const App: React.FC = () => {
     setTimeToExpiry(tokenStorage.getTimeToExpiry());
     setCurrentUser(tokenStorage.getUser());
     signalRManager.connectChat().catch(() => {});
+    callSignalRManager.connectCall().catch(() => {});
     authApi.getProfile().then(setCurrentUser).catch(() => {});
   };
 
@@ -132,6 +143,7 @@ export const App: React.FC = () => {
     } finally {
       setIsLoggedIn(false);
       signalRManager.disconnectChat();
+      callSignalRManager.disconnectCall();
       setCurrentUser(null);
       setIsLoggingOut(false);
       setActiveTab('chat');
@@ -175,7 +187,8 @@ export const App: React.FC = () => {
 
   // If logged in, show the Enterprise Workspace Portal
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
+    <CallProvider>
+      <div className="flex h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
       {/* 1. App Left Rail Sidebar - Ergonomic & Softened Micro-interactions */}
       <aside className="hidden md:flex w-18 shrink-0 flex-col items-center justify-between border-r border-[#1d4ed8]/20 bg-[#0c2340] py-4 select-none z-20">
         <div className="flex flex-col items-center gap-6">
@@ -357,15 +370,16 @@ export const App: React.FC = () => {
               }}
             />
           )}
-          {activeTab !== 'chat' && activeTab !== 'profile' && activeTab !== 'contacts' && (
+          {activeTab === 'calls' && (
+            <CallsModule />
+          )}
+          {activeTab !== 'chat' && activeTab !== 'profile' && activeTab !== 'contacts' && activeTab !== 'calls' && (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#071e3d] text-slate-300">
               <div className="w-16 h-16 rounded-2xl bg-[#0c2340] border border-[#1d4ed8]/40 flex items-center justify-center text-[#38bdf8] mb-4 shadow-xl">
-                {activeTab === 'calls' && <PhoneCall className="w-8 h-8" />}
                 {activeTab === 'remote' && <Monitor className="w-8 h-8" />}
                 {activeTab === 'admin' && <ShieldAlert className="w-8 h-8" />}
               </div>
               <h3 className="text-lg font-bold text-white mb-2">
-                {activeTab === 'calls' && 'Hội Thoại & Video Call WebRTC'}
                 {activeTab === 'remote' && 'Hỗ Trợ Từ Xa & Điều Khiển Màn Hình'}
                 {activeTab === 'admin' && 'Trung Tâm Giám Sát An Ninh & Audit Forensics'}
               </h3>
@@ -414,6 +428,11 @@ export const App: React.FC = () => {
         })}
       </nav>
     </div>
+
+    {/* Global Realtime Call Overlays (Option A: Floating PiP Modal & Incoming Dialog) */}
+    <IncomingCallDialog />
+    <FloatingCallModal />
+  </CallProvider>
   );
 };
 

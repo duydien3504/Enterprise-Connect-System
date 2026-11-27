@@ -19,10 +19,15 @@ import {
 import { Avatar } from '@/shared/components/Avatar';
 import { signalRManager } from '@/core/signalr/signalRManager';
 import { chatApi } from '../api/chatApi';
-import type { Conversation, Message, MessageAttachment } from '../types/chat.types';
+import type { Conversation, ConversationMemberDto, Message, MessageAttachment } from '../types/chat.types';
+import { useCallContext } from '@/features/calls/context/CallContext';
+import { CallType, CallScope } from '@/features/calls/types/calls.types';
+import { tokenStorage } from '@/core/storage/tokenStorage';
+import { userResolver } from '../api/userResolver';
 
 interface ChatTimelineProps {
   conversation: Conversation;
+  members?: ConversationMemberDto[];
   messages: Message[];
   isLoadingMessages?: boolean;
   activeTypingName?: string | null;
@@ -40,6 +45,7 @@ const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '🎉'];
 
 export const ChatTimeline: React.FC<ChatTimelineProps> = ({
   conversation,
+  members = [],
   messages,
   isLoadingMessages = false,
   activeTypingName = null,
@@ -57,6 +63,141 @@ export const ChatTimeline: React.FC<ChatTimelineProps> = ({
   const [showEmojiBar, setShowEmojiBar] = useState(false);
   const [pendingAttachments, setPendingAttachments] = useState<MessageAttachment[]>([]);
   const [showPinnedBanner, setShowPinnedBanner] = useState(true);
+
+  // Calls integration with 4-Tier Defensive Partner Resolution
+  const { startCall } = useCallContext();
+  const currentUserId = tokenStorage.getUser()?.id;
+
+  const resolveTargetPartner = async (): Promise<{
+    participantIds: string[];
+    partnerInfo: { id: string; name: string; avatarUrl?: string };
+    scope: CallScope;
+  } | null> => {
+    // 1. Group Call Resolution
+    if (conversation.isGroup) {
+      let groupMembers = members || [];
+      if (groupMembers.length <= 1 && conversation.id && conversation.id !== 'empty') {
+        try {
+          groupMembers = await chatApi.getConversationMembers(conversation.id);
+        } catch (err) {
+          console.warn('[ChatTimeline] Failed to fetch group members for call:', err);
+        }
+      }
+      const otherUserIds = groupMembers
+        .filter((m) => currentUserId && m.userId.toLowerCase() !== currentUserId.toLowerCase())
+        .map((m) => m.userId);
+
+      if (otherUserIds.length === 0) return null;
+
+      return {
+        participantIds: otherUserIds,
+        partnerInfo: {
+          id: otherUserIds[0],
+          name: conversation.title || 'Hội nghị nhóm',
+          avatarUrl: conversation.avatarUrl,
+        },
+        scope: CallScope.Group,
+      };
+    }
+
+    // 2. Direct 1-1 Conversation Resolution
+    // Tier 1: Check from passed members prop
+    const otherFromMembers = (members || []).find(
+      (m) => currentUserId && m.userId.toLowerCase() !== currentUserId.toLowerCase()
+    );
+
+    // Tier 2: Check conversation.partnerId
+    const partnerId = otherFromMembers?.userId || conversation.partnerId;
+
+    // Tier 3: Check conversation.participants array
+    const partnerFromParticipants = conversation.participants?.find(
+      (p) => currentUserId && p.id.toLowerCase() !== currentUserId.toLowerCase()
+    );
+
+    let resolvedId = partnerId || partnerFromParticipants?.id;
+    let resolvedName =
+      otherFromMembers?.fullName ||
+      conversation.partnerName ||
+      partnerFromParticipants?.fullName ||
+      conversation.title;
+    let resolvedAvatar =
+      otherFromMembers?.avatarUrl ||
+      conversation.partnerAvatar ||
+      partnerFromParticipants?.avatarUrl ||
+      conversation.avatarUrl;
+
+    // Tier 4: Dynamic on-demand lookup if still missing
+    if (!resolvedId && conversation.id && conversation.id !== 'empty') {
+      try {
+        const fetched = await chatApi.getConversationMembers(conversation.id);
+        const other = fetched.find(
+          (m) => currentUserId && m.userId.toLowerCase() !== currentUserId.toLowerCase()
+        );
+        if (other) {
+          resolvedId = other.userId;
+          resolvedName = other.fullName || conversation.title;
+          resolvedAvatar = other.avatarUrl || conversation.avatarUrl;
+        }
+      } catch (err) {
+        console.warn('[ChatTimeline] On-demand member lookup failed:', err);
+      }
+    }
+
+    if (!resolvedId) return null;
+
+    // Resolve full profile (Name & Avatar from DB) if avatar or name is not fully populated
+    if (resolvedId && (!resolvedAvatar || !resolvedName || resolvedName === conversation.title)) {
+      try {
+        const profile = await userResolver.resolveUser(resolvedId);
+        if (profile) {
+          if (profile.fullName) resolvedName = profile.fullName;
+          if (profile.avatarUrl) resolvedAvatar = profile.avatarUrl;
+        }
+      } catch (err) {
+        console.warn('[ChatTimeline] Failed to resolve partner profile:', err);
+      }
+    }
+
+    return {
+      participantIds: [resolvedId],
+      partnerInfo: {
+        id: resolvedId,
+        name: resolvedName,
+        avatarUrl: resolvedAvatar || undefined,
+      },
+      scope: CallScope.Direct,
+    };
+  };
+
+  const handleStartVoiceCall = async () => {
+    const resolved = await resolveTargetPartner();
+    if (!resolved) {
+      alert('Không tìm thấy thông tin đối tác để thực hiện cuộc gọi.');
+      return;
+    }
+    startCall(
+      conversation.id,
+      CallType.Voice,
+      resolved.participantIds,
+      resolved.partnerInfo,
+      resolved.scope
+    );
+  };
+
+  const handleStartVideoCall = async () => {
+    const resolved = await resolveTargetPartner();
+    if (!resolved) {
+      alert('Không tìm thấy thông tin đối tác để thực hiện cuộc gọi.');
+      return;
+    }
+    startCall(
+      conversation.id,
+      CallType.Video,
+      resolved.participantIds,
+      resolved.partnerInfo,
+      resolved.scope
+    );
+  };
 
   // Proactive AI Toxic Content Detection state (POST /api/Messages/check-toxic)
   const [toxicWarning, setToxicWarning] = useState<{ isToxic: boolean; severity: string; reason: string } | null>(null);
@@ -215,8 +356,8 @@ export const ChatTimeline: React.FC<ChatTimelineProps> = ({
 
           {/* Voice Call Button */}
           <button
-            onClick={() => alert('Đang kích hoạt WebRTC Audio Call với phòng ban...')}
-            title="Bắt đầu cuộc gọi thoại WebRTC"
+            onClick={handleStartVoiceCall}
+            title="Bắt đầu cuộc gọi thoại WebRTC mã hóa"
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#07172b] hover:bg-[#0f2747] text-slate-300 hover:text-white border border-slate-700/80 flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer shadow-sm"
           >
             <Phone className="w-4 h-4 text-emerald-400" />
@@ -224,8 +365,8 @@ export const ChatTimeline: React.FC<ChatTimelineProps> = ({
 
           {/* Video Call Button */}
           <button
-            onClick={() => alert('Đang khởi tạo WebRTC Video Conference mã hóa E2E...')}
-            title="Bắt đầu cuộc gọi video"
+            onClick={handleStartVideoCall}
+            title="Bắt đầu cuộc gọi video E2E WebRTC"
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#07172b] hover:bg-[#0f2747] text-slate-300 hover:text-white border border-slate-700/80 flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer shadow-sm"
           >
             <Video className="w-4 h-4 text-sky-400" />

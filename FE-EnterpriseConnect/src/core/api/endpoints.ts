@@ -57,6 +57,9 @@ export const API_ENDPOINTS = {
     INITIATE: '/api/Calls/initiate',
     RESPOND: (id: string) => `/api/Calls/${id}/respond`,
     END: (id: string) => `/api/Calls/${id}/end`,
+    MEDIA_STATE: (id: string) => `/api/Calls/${id}/media-state`,
+    INVITE: (id: string) => `/api/Calls/${id}/invite`,
+    HISTORY: '/api/Calls/history',
     ICE_SERVERS: '/api/Calls/ice-servers',
   },
 
